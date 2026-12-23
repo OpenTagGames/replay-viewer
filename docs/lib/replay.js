@@ -75,16 +75,17 @@ function walk(model, head, lines) {
   for (let i = 0; i < total; i++) {
     const line = lines?.[i]; const step = model.number('time', lastKind * 8 + Math.min(7, late), writing ? line[0] - t : undefined); t += step; late = step < 9 ? late : step < 20 ? 1 : step < 40 ? 2 : 3;
     let k; if (writing) { k = kindNo.get(line[1]); if (k === undefined) { kindNo.set(line[1], (k = head.kinds.length)); head.kinds.push(line[1]); } } k = model.symbol('kind', lastKind, 5, k); lastKind = k; const kind = head.kinds[k];
-    if (kind !== 'p') {
+    const loose = kind === 'object';   // a loose ball: one thing a line, places as for players
+    if (kind !== 'p' && !loose) {
       let w; if (writing) { const text = JSON.stringify(line[2]), all = (head.words[kind] ??= []); let m = wordNo.get(kind); if (!m) wordNo.set(kind, (m = new Map())); w = m.get(text); if (w === undefined) { m.set(text, (w = all.length)); all.push(line[2]); } }
       w = model.number('word ' + kind, 0, w); if (!writing) out.push([t, kind, structuredClone(head.words[kind][w])]); continue;
     }
-    const many = model.number('count', (step < 9 ? 0 : 1) + due(1) * 2 + due(5) * 4, writing ? line[2].length : undefined), data = []; let who = 0;
+    const many = loose ? 1 : model.number('count', (step < 9 ? 0 : 1) + due(1) * 2 + due(5) * 4, writing ? line[2].length : undefined), data = []; let who = 0;
     for (let j = 0; j < many; j++) {
-      const o = writing ? line[2][j] : null, id = model.number('player', Math.min(who, 31) * 4 + due(who + 1) * 2 + (step < 9 ? 1 : 0), writing ? o.id : undefined); who = id;
-      let s = states.get(id); if (!s) states.set(id, (s = { last: {}, done: { lx: 0, ly: 0 }, since: { lx: 0, ly: 0 }, at: {}, was: {}, before: {}, count: 0, set: 0, seen: 0 }));
+      const o = writing ? (loose ? line[2] : line[2][j]) : null, id = loose ? model.number('loose', 0, writing ? o.id + 9 : undefined) - 9 : model.number('player', Math.min(who, 31) * 4 + due(who + 1) * 2 + (step < 9 ? 1 : 0), writing ? o.id : undefined); if (!loose) who = id;
+      const me = loose ? `loose ${id}` : id; let s = states.get(me); if (!s) states.set(me, (s = { last: {}, done: { lx: 0, ly: 0 }, since: { lx: 0, ly: 0 }, at: {}, was: {}, before: {}, count: 0, set: 0, seen: 0 }));
       let n; if (writing) { const names = Object.keys(o).filter((q) => q !== 'id'), text = names.join(); n = setNo.get(text); if (n === undefined) { setNo.set(text, (n = head.sets.length)); head.sets.push(names); sorted.push(inOrder(names)); } }
-      n = model.number('set', Math.min(17, Math.floor((t - s.seen + 4) / 16)) * 2 + (many > 3 ? 1 : 0), n); s.set = n;
+      n = model.number(loose ? 'loose set' : 'set', Math.min(17, Math.floor((t - s.seen + 4) / 16)) * 2 + (many > 3 ? 1 : 0), n); s.set = n;
       const names = sorted[n], now = {}, held = [pushOf(s.last, 'lx'), pushOf(s.last, 'ly')], r = { id }; for (const q of head.sets[n]) r[q] = null; s.held = { lx: held[0], ly: held[1] }; s.before = { ...s.last }; const count = s.count;
       for (const q of names) {
         const fine = HUNDREDTHS.has(q), key = KEYS.has(q), v = o?.[q], dt = Math.min(t - (s.at[q] ?? t), 1000), old = s.last[q] ?? 0;
@@ -104,7 +105,7 @@ function walk(model, head, lines) {
       ['lx', 'ly'].forEach((k, i) => { if (k in now) s.done[k] = 0; else s.done[k] += held[i] * (t - s.since[k]); s.since[k] = t; });
       data.push(r);
     }
-    if (!writing) out.push([t, 'p', data]);
+    if (!writing) out.push([t, kind, loose ? data[0] : data]);
   }
   return out;
 }
