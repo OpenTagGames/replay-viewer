@@ -198,9 +198,18 @@ addEventListener('dragover', (e) => { if (files(e)) e.preventDefault(); }); addE
 
 /* ---------- the public set ---------- */
 const RATED = (r) => (r === null ? '' : num(r)); let finder = null, found = [], foundName = '', foundShown = 50;
+/* the same numbers as on the set's own page, from the same file */
+async function setLine(games) {
+  const said = $('setsaid'), day = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); said.textContent = `${num(games)} ranked games with their players' names, without chat.`;
+  try {
+    const r = await fetch(new URL('../ranked-replays/set.json', location.href), { cache: 'no-cache' }); if (!r.ok) return; const s = await r.json();
+    said.textContent = `${num(s.games)} of ${num(s.total)} replays are ready, ${s.first === s.last ? `all from ${day(s.first)}` : `from ${day(s.first)} to ${day(s.last)}`}. Last set added ${day(s.added)}. Names are in, chat is not. `;
+    add(said, 'a', { href: '../ranked-replays/', textContent: 'Download everything' });
+  } catch { /* the line above stays */ }
+}
 async function openSet() {
   try { finder = await Finder.open(new URL('../ranked-replays/find/', location.href)); } catch { finder = null; }
-  if (!finder) return; const x = finder.index; $('set').hidden = $('tofind').hidden = false; $('tofind').onclick = () => { $('set').scrollIntoView(); $('sname').focus({ preventScroll: true }); }; $('setsaid').textContent = `${num(x.games)} ranked games with their players' names, without chat.`;
+  if (!finder) return; const x = finder.index; $('set').hidden = $('tofind').hidden = false; $('tofind').onclick = () => { $('set').scrollIntoView(); $('sname').focus({ preventScroll: true }); }; setLine(x.games);
   $('smap').replaceChildren(new Option('All maps', ''), ...x.maps.map((m) => m[0]).sort((a, b) => a.localeCompare(b)).map((m) => new Option(m, m)));
   const months = []; for (let [y, m] = x.first.split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= x.last.slice(0, 7); m === 12 ? (y++, m = 1) : m++) months.push(`${y}-${String(m).padStart(2, '0')}`);
   $('smonth').replaceChildren(new Option('All months', ''), ...months.map((m) => new Option(new Date(`${m}-15`).toLocaleString('en', { month: 'long', year: 'numeric' }), m)));
@@ -296,4 +305,5 @@ if (wish.game && !inSet && !wish.game.startsWith('example-')) { $('hello').textC
 try {
   if (inSet) await watch(Number(inSet[1]), wish.follow, wished(wish.game)); else if (wish.game?.startsWith('example-')) await example(wished(wish.game)); else await example({ welcome: true, whole: !small(), follow: 'Marble', t: 14000 });
 } catch (e) { console.error(e); say('The example could not be loaded. Your own files still work.'); }
+if (finder && location.hash === '#find') $('tofind').click();
 requestAnimationFrame(frame);
